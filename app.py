@@ -11,32 +11,45 @@ st.set_page_config(
 st.title("🗺️ Mapeamento 2D de Dispositivos e Credenciamento")
 st.write(
     "Inventário técnico, monitoramento, periféricos e cadastro direto no"
-    " PostgreSQL."
+    " PostgreSQL (Neon)."
 )
 
 
 def get_conn():
-  # 1. Pega DATABASE_URL direto dos Secrets do Streamlit Cloud
+  # 1. Tenta DATABASE_URL nos Secrets do Streamlit
   try:
-    if "DATABASE_URL" in st.secrets and st.secrets["DATABASE_URL"]:
-      return psycopg2.connect(st.secrets["DATABASE_URL"])
-  except Exception:
-    pass
+    url = st.secrets.get("DATABASE_URL")
+    if url:
+      return psycopg2.connect(str(url).strip())
+  except Exception as e:
+    st.warning(f"Aviso ao ler DATABASE_URL nos secrets: {e}")
 
-  # 2. Pega a seção [postgres] dos Secrets (caso use formato separado)
+  # 2. Tenta seção [postgres] nos Secrets do Streamlit
   try:
     if "postgres" in st.secrets:
-      return psycopg2.connect(**dict(st.secrets["postgres"]))
+      pg = dict(st.secrets["postgres"])
+      if "sslmode" not in pg:
+        pg["sslmode"] = "require"
+      return psycopg2.connect(**pg)
+  except Exception as e:
+    st.warning(f"Aviso ao ler [postgres] nos secrets: {e}")
+
+  # 3. Tenta variável de ambiente DATABASE_URL
+  env_url = os.getenv("DATABASE_URL")
+  if env_url:
+    return psycopg2.connect(env_url.strip())
+
+  # Se chegou aqui, não há credencial de nuvem configurada
+  chaves_secrets = []
+  try:
+    chaves_secrets = list(st.secrets.keys())
   except Exception:
     pass
 
-  # 3. Fallback local (apenas quando rodar no seu computador)
-  return psycopg2.connect(
-      host=os.getenv("DB_HOST", "localhost"),
-      port=int(os.getenv("DB_PORT", "5432")),
-      dbname=os.getenv("DB_NAME", "mpc_db"),
-      user=os.getenv("DB_USER", "postgres"),
-      password=os.getenv("DB_PASSWORD", "SUA_SENHA"),
+  raise RuntimeError(
+      "Nenhuma configuração de banco na nuvem encontrada! "
+      f"Chaves visíveis em st.secrets: {chaves_secrets}. "
+      "Configure DATABASE_URL em Settings -> Secrets no Streamlit Cloud."
   )
 
 
