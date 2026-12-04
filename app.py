@@ -11,49 +11,43 @@ st.set_page_config(
 st.title("🗺️ Mapeamento 2D de Dispositivos e Credenciamento")
 st.write(
     "Inventário técnico, monitoramento, periféricos e cadastro direto no"
-    " PostgreSQL (Neon)."
+    " PostgreSQL."
 )
 
 
 def get_conn():
-  # 1. Tenta DATABASE_URL nos Secrets do Streamlit
+  # 1. Streamlit Secrets: DATABASE_URL
   try:
-    url = st.secrets.get("DATABASE_URL")
-    if url:
-      return psycopg2.connect(str(url).strip())
-  except Exception as e:
-    st.warning(f"Aviso ao ler DATABASE_URL nos secrets: {e}")
-
-  # 2. Tenta seção [postgres] nos Secrets do Streamlit
-  try:
-    if "postgres" in st.secrets:
-      pg = dict(st.secrets["postgres"])
-      if "sslmode" not in pg:
-        pg["sslmode"] = "require"
-      return psycopg2.connect(**pg)
-  except Exception as e:
-    st.warning(f"Aviso ao ler [postgres] nos secrets: {e}")
-
-  # 3. Tenta variável de ambiente DATABASE_URL
-  env_url = os.getenv("DATABASE_URL")
-  if env_url:
-    return psycopg2.connect(env_url.strip())
-
-  # Se chegou aqui, não há credencial de nuvem configurada
-  chaves_secrets = []
-  try:
-    chaves_secrets = list(st.secrets.keys())
+    if "DATABASE_URL" in st.secrets and st.secrets["DATABASE_URL"]:
+      return psycopg2.connect(str(st.secrets["DATABASE_URL"]).strip())
   except Exception:
     pass
 
-  raise RuntimeError(
-      "Nenhuma configuração de banco na nuvem encontrada! "
-      f"Chaves visíveis em st.secrets: {chaves_secrets}. "
-      "Configure DATABASE_URL em Settings -> Secrets no Streamlit Cloud."
+  # 2. Streamlit Secrets: seção [postgres]
+  try:
+    if "postgres" in st.secrets:
+      pg = dict(st.secrets["postgres"])
+      if "sslmode" not in pg and "localhost" not in str(pg.get("host", "")):
+        pg["sslmode"] = "require"
+      return psycopg2.connect(**pg)
+  except Exception:
+    pass
+
+  # 3. Variável de ambiente DATABASE_URL
+  if os.getenv("DATABASE_URL"):
+    return psycopg2.connect(os.getenv("DATABASE_URL").strip())
+
+  # 4. Fallback local
+  return psycopg2.connect(
+      host=os.getenv("DB_HOST", "localhost"),
+      port=int(os.getenv("DB_PORT", "5432")),
+      dbname=os.getenv("DB_NAME", "mpc_db"),
+      user=os.getenv("DB_USER", "postgres"),
+      password=os.getenv("DB_PASSWORD", "SUA_SENHA"),
   )
 
 
-def garantir_colunas():
+def preparar_banco():
   conn = get_conn()
   try:
     with conn.cursor() as cur:
@@ -190,13 +184,13 @@ def desenhar_simbolo_svg(tipo, cx, cy, cor):
 
 
 try:
-  garantir_colunas()
+  preparar_banco()
   dados = carregar_dados()
 except Exception as e:
   st.error(f"Erro ao conectar/atualizar o banco: {e}")
   st.stop()
 
-# --- Credenciamento de novo dispositivo ---
+# Credenciamento de novo dispositivo 
 with st.expander("➕ Credenciar Novo Dispositivo no Mapa", expanded=False):
   with st.form("form_credenciamento", clear_on_submit=True):
     f1, f2, f3, f4 = st.columns(4)
@@ -258,7 +252,7 @@ with st.expander("➕ Credenciar Novo Dispositivo no Mapa", expanded=False):
         except Exception as e:
           st.error(f"Erro ao credenciar: {e}")
 
-# --- Filtros ---
+# Filtros 
 col_filtro1, col_filtro2 = st.columns(2)
 tipos_disponiveis = ["Todos"] + sorted(
     list({d["tipo_dispositivo"] for d in dados})
@@ -280,7 +274,7 @@ if filtro_status != "Todos":
       d for d in dados_filtrados if d["status_rede"] == filtro_status
   ]
 
-# --- Métricas ---
+# Métricas 
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Exibidos no Mapa", len(dados_filtrados))
 m2.metric(
@@ -293,28 +287,31 @@ m4.metric(
     "Offline", sum(1 for d in dados_filtrados if d["status_rede"] == "Offline")
 )
 
-# --- Mapa 2D + Tabela ---
-col_mapa, col_lista = st.columns([2, 1])
+# Mapa 2D + Tabela 
+col_mapa, col_lista = st.columns([1.85, 1.15])
 
 with col_mapa:
   st.subheader("Planta Baixa 2D por Tipo e Condição")
   if dados_filtrados:
     elementos_svg = ""
-    for d in dados_filtrados:
-      cx = max(40, min(560, int(d["coordenada_x"] or 100)))
-      cy = max(55, min(280, int(d["coordenada_y"] or 150)))
+    for i, d in enumerate(dados_filtrados):
+      cx = max(45, min(555, int(d["coordenada_x"] or 100)))
+      cy = max(60, min(275, int(d["coordenada_y"] or 150)))
       cor = cor_status(d["status_rede"])
       simbolo = desenhar_simbolo_svg(d["tipo_dispositivo"], cx, cy, cor)
       rotulo = html.escape(f"{d['codigo_mesa']} ({d['tipo_dispositivo']})")
+      
+      dy_texto = -18 if i % 2 == 0 else -30
       elementos_svg += (
           f"{simbolo}"
-          f'<text x="{cx}" y="{cy - 18}" text-anchor="middle" fill="#e5e7eb"'
-          f' font-size="11" font-family="sans-serif">{rotulo}</text>'
+          f'<text x="{cx}" y="{cy + dy_texto}" text-anchor="middle"'
+          ' fill="#e5e7eb" font-size="11"'
+          f' font-family="sans-serif">{rotulo}</text>'
       )
 
     svg_html = (
         '<div style="border:1px solid #374151; border-radius:8px;'
-        ' padding:8px; background:#111827;">'
+        ' padding:8px; background:#0b111a;">'
         '  <svg viewBox="0 0 600 320" style="width:100%; height:330px;'
         ' display:block;">'
         '    <rect x="10" y="10" width="580" height="300" fill="none"'
@@ -342,33 +339,35 @@ with col_lista:
     for d in dados_filtrados:
       cor = cor_status(d["status_rede"])
       linhas += (
-          "<tr>"
-          f"<td style='padding:5px;'>{html.escape(str(d['codigo_mesa']))}</td>"
-          f"<td style='padding:5px;'>{html.escape(str(d['tipo_dispositivo']))}</td>"
-          f"<td style='padding:5px;'>{html.escape(str(d['marca_dispositivo']))}</td>"
-          f"<td style='padding:5px;'><span style='color:{cor};font-weight:bold;'>● {html.escape(str(d['status_rede']))}</span></td>"
+          "<tr style='border-bottom:1px solid #262b36;'>"
+          f"<td style='padding:6px 5px; white-space:nowrap;'>{html.escape(str(d['codigo_mesa']))}</td>"
+          f"<td style='padding:6px 5px; white-space:nowrap;'>{html.escape(str(d['tipo_dispositivo']))}</td>"
+          f"<td style='padding:6px 5px; white-space:nowrap;'>{html.escape(str(d['marca_dispositivo']))}</td>"
+          f"<td style='padding:6px 5px; white-space:nowrap;'><span style='color:{cor};font-weight:bold;'>● {html.escape(str(d['status_rede']))}</span></td>"
           "</tr>"
       )
     st.markdown(
         f"""
-        <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
-            <thead>
-                <tr style="border-bottom:2px solid #444; text-align:left;">
-                    <th style="padding:5px;">Mesa</th>
-                    <th style="padding:5px;">Tipo</th>
-                    <th style="padding:5px;">Marca</th>
-                    <th style="padding:5px;">Condição</th>
-                </tr>
-            </thead>
-            <tbody>{linhas}</tbody>
-        </table>
+        <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
+                <thead>
+                    <tr style="border-bottom:2px solid #444; text-align:left;">
+                        <th style="padding:6px 5px;">Mesa</th>
+                        <th style="padding:6px 5px;">Tipo</th>
+                        <th style="padding:6px 5px;">Marca</th>
+                        <th style="padding:6px 5px;">Condição</th>
+                    </tr>
+                </thead>
+                <tbody>{linhas}</tbody>
+            </table>
+        </div>
         """,
         unsafe_allow_html=True,
     )
   else:
     st.info("Sem registros para exibir.")
 
-# --- Inspeção detalhada ---
+#  Inspeção
 st.divider()
 st.subheader("Inspeção Completa do Dispositivo")
 if dados:
