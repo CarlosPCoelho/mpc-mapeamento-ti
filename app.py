@@ -3,6 +3,7 @@ import os
 import psycopg2
 from psycopg2.extras import RealDictCursor
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="InfraMap 2D", page_icon="🗺️", layout="wide")
 
@@ -188,25 +189,31 @@ with aba_mapa:
             f' font-family="sans-serif">{nome}</text>'
         )
 
-      svg = f"""
-            <svg viewBox="0 0 600 310" style="width:100%; height:320px; background:#0f172a; border-radius:6px;">
-                <!-- Contorno geral e divisões das salas -->
-                <rect x="12" y="12" width="576" height="286" fill="none" stroke="#475569" stroke-width="2" />
-                <rect x="12" y="12" width="150" height="145" fill="#1e293b" stroke="#475569" stroke-width="1.5" />
-                <text x="22" y="30" fill="#94a3b8" font-size="10" font-weight="bold">SALA DE RACK / TI</text>
-
-                <rect x="12" y="175" width="165" height="123" fill="#1e293b" fill-opacity="0.5" stroke="#475569" stroke-width="1.5" />
-                <text x="22" y="193" fill="#94a3b8" font-size="10" font-weight="bold">SALA DE REUNIÃO A</text>
-
-                <text x="190" y="30" fill="#94a3b8" font-size="10" font-weight="bold">ÁREA OPERACIONAL — ESTAÇÕES DE TRABALHO</text>
-                <rect x="210" y="65" width="145" height="60" fill="none" stroke="#334155" stroke-dasharray="4,3" />
-                <rect x="395" y="65" width="145" height="60" fill="none" stroke="#334155" stroke-dasharray="4,3" />
-                <rect x="210" y="190" width="145" height="60" fill="none" stroke="#334155" stroke-dasharray="4,3" />
-                <rect x="395" y="190" width="145" height="60" fill="none" stroke="#334155" stroke-dasharray="4,3" />
-                {elementos}
-            </svg>
-            """
-      st.markdown(svg, unsafe_allow_html=True)
+      svg = (
+          f'<svg viewBox="0 0 600 310" style="width:100%; height:315px;'
+          ' background:#0f172a; border-radius:6px; display:block;">'
+          '<rect x="12" y="12" width="576" height="286" fill="none"'
+          ' stroke="#475569" stroke-width="2" />'
+          '<rect x="12" y="12" width="150" height="145" fill="#1e293b"'
+          ' stroke="#475569" stroke-width="1.5" />'
+          '<text x="22" y="30" fill="#94a3b8" font-size="10"'
+          ' font-weight="bold">SALA DE RACK / TI</text>'
+          '<rect x="12" y="175" width="165" height="123" fill="#1e293b"'
+          ' fill-opacity="0.5" stroke="#475569" stroke-width="1.5" />'
+          '<text x="22" y="193" fill="#94a3b8" font-size="10"'
+          ' font-weight="bold">SALA DE REUNIÃO A</text>'
+          '<text x="190" y="30" fill="#94a3b8" font-size="10"'
+          ' font-weight="bold">ÁREA OPERACIONAL — ESTAÇÕES DE TRABALHO</text>'
+          '<rect x="210" y="65" width="145" height="60" fill="none"'
+          ' stroke="#334155" stroke-dasharray="4,3" />'
+          '<rect x="395" y="65" width="145" height="60" fill="none"'
+          ' stroke="#334155" stroke-dasharray="4,3" />'
+          '<rect x="210" y="190" width="145" height="60" fill="none"'
+          ' stroke="#334155" stroke-dasharray="4,3" />'
+          '<rect x="395" y="190" width="145" height="60" fill="none"'
+          f' stroke="#334155" stroke-dasharray="4,3" />{elementos}</svg>'
+      )
+      components.html(svg, height=330)
       st.caption(
           "Formas: Quadrado = PC | Losango = Notebook | Retângulo = Switch |"
           " Círculo = Sensor • Cores: Verde = Online | Amarelo = Alerta |"
