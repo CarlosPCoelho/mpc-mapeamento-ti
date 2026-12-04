@@ -16,21 +16,37 @@ st.write(
 
 
 def get_conn():
-  # 1. Tenta pegar DATABASE_URL direto dos Secrets (formato string do Neon)
+  
   try:
     if "DATABASE_URL" in st.secrets and st.secrets["DATABASE_URL"]:
       return psycopg2.connect(st.secrets["DATABASE_URL"])
   except Exception:
     pass
 
-  # 2. Tenta pegar a seção [postgres] dos Secrets
+  
   try:
     if "postgres" in st.secrets:
       return psycopg2.connect(**dict(st.secrets["postgres"]))
   except Exception:
     pass
 
-  # 3. Fallback apenas para rodar no seu PC local
+  
+  return psycopg2.connect(
+      host=os.getenv("DB_HOST", "localhost"),
+      port=int(os.getenv("DB_PORT", "5432")),
+      dbname=os.getenv("DB_NAME", "mpc_db"),
+      user=os.getenv("DB_USER", "postgres"),
+      password=os.getenv("DB_PASSWORD", "SUA_SENHA"),
+  )
+
+  
+  try:
+    if "postgres" in st.secrets:
+      return psycopg2.connect(**dict(st.secrets["postgres"]))
+  except Exception:
+    pass
+
+  
   return psycopg2.connect(
       host=os.getenv("DB_HOST", "localhost"),
       port=int(os.getenv("DB_PORT", "5432")),
