@@ -5,7 +5,7 @@ from psycopg2.extras import RealDictCursor
 import streamlit as st
 
 st.set_page_config(
-    page_title="Mapeamento de TI - Protótipo v3", page_icon="🗺️", layout="wide"
+    page_title="Mapeamento de TI", page_icon="🗺️", layout="wide"
 )
 
 st.title("🗺️ Mapeamento 2D de Dispositivos e Credenciamento")
@@ -16,21 +16,21 @@ st.write(
 
 
 def get_conn():
-  
+  # 1. Pega DATABASE_URL direto dos Secrets do Streamlit Cloud
   try:
     if "DATABASE_URL" in st.secrets and st.secrets["DATABASE_URL"]:
       return psycopg2.connect(st.secrets["DATABASE_URL"])
   except Exception:
     pass
 
-  
+  # 2. Pega a seção [postgres] dos Secrets (caso use formato separado)
   try:
     if "postgres" in st.secrets:
       return psycopg2.connect(**dict(st.secrets["postgres"]))
   except Exception:
     pass
 
-  
+  # 3. Fallback local (apenas quando rodar no seu computador)
   return psycopg2.connect(
       host=os.getenv("DB_HOST", "localhost"),
       port=int(os.getenv("DB_PORT", "5432")),
@@ -38,40 +38,28 @@ def get_conn():
       user=os.getenv("DB_USER", "postgres"),
       password=os.getenv("DB_PASSWORD", "SUA_SENHA"),
   )
-
-  
-  try:
-    if "postgres" in st.secrets:
-      return psycopg2.connect(**dict(st.secrets["postgres"]))
-  except Exception:
-    pass
-
-  
-  return psycopg2.connect(
-      host=os.getenv("DB_HOST", "localhost"),
-      port=int(os.getenv("DB_PORT", "5432")),
-      dbname=os.getenv("DB_NAME", "mpc_db"),
-      user=os.getenv("DB_USER", "postgres"),
-      password=os.getenv("DB_PASSWORD", "SUA_SENHA"),
-  )
-
-  return {
-      "host": os.getenv("DB_HOST", "localhost"),
-      "port": int(os.getenv("DB_PORT", "5432")),
-      "dbname": os.getenv("DB_NAME", "mpc_db"),
-      "user": os.getenv("DB_USER", "postgres"),
-      "password": os.getenv("DB_PASSWORD", "1031"),
-  }
-
-
-def get_conn():
-  return psycopg2.connect(**get_db_config())
 
 
 def garantir_colunas():
   conn = get_conn()
   try:
     with conn.cursor() as cur:
+      cur.execute("""
+                CREATE TABLE IF NOT EXISTS estacoes_trabalho (
+                    id SERIAL PRIMARY KEY,
+                    codigo_mesa VARCHAR(50) NOT NULL,
+                    tipo_dispositivo VARCHAR(30) DEFAULT 'PC',
+                    responsavel VARCHAR(100),
+                    ip_maquina VARCHAR(50),
+                    status_rede VARCHAR(20),
+                    estado_monitoramento VARCHAR(40) DEFAULT 'Ativo',
+                    conta_office VARCHAR(120) DEFAULT 'Não informada',
+                    monitores_conectados VARCHAR(60) DEFAULT '1x Monitor',
+                    marca_dispositivo VARCHAR(60) DEFAULT 'Genérico',
+                    coordenada_x INT,
+                    coordenada_y INT
+                );
+            """)
       cur.execute("""
                 ALTER TABLE estacoes_trabalho
                 ADD COLUMN IF NOT EXISTS tipo_dispositivo VARCHAR(30) DEFAULT 'PC',
@@ -262,7 +250,9 @@ col_filtro1, col_filtro2 = st.columns(2)
 tipos_disponiveis = ["Todos"] + sorted(
     list({d["tipo_dispositivo"] for d in dados})
 )
-filtro_tipo = col_filtro1.selectbox("Filtrar por Tipo de Dispositivo", tipos_disponiveis)
+filtro_tipo = col_filtro1.selectbox(
+    "Filtrar por Tipo de Dispositivo", tipos_disponiveis
+)
 filtro_status = col_filtro2.selectbox(
     "Filtrar por Condição Atual", ["Todos", "Online", "Alerta", "Offline"]
 )
@@ -312,74 +302,4 @@ with col_mapa:
     svg_html = f"""
         <div style="border:1px solid #374151; border-radius:8px; padding:8px; background:#111827;">
             <svg viewBox="0 0 600 320" style="width:100%; height:330px; display:block;">
-                <rect x="10" y="10" width="580" height="300" fill="none" stroke="#4b5563" stroke-dasharray="6,4" />
-                <text x="24" y="30" fill="#9ca3af" font-size="12" font-family="sans-serif">Planta Baixa (2D) — Formas: Tipo | Cores: Condição Atual</text>
-                {elementos_svg}
-            </svg>
-        </div>
-        """
-    st.markdown(svg_html, unsafe_allow_html=True)
-    st.caption(
-        "Formas: Quadrado = PC | Losango = Notebook | Retângulo = Switch |"
-        " Círculo = Sensor. Cores: Verde = Online | Amarelo = Alerta | Vermelho"
-        " = Offline."
-    )
-  else:
-    st.info("Nenhum dispositivo corresponde aos filtros selecionados.")
-
-with col_lista:
-  st.subheader("Inventário Filtrado")
-  if dados_filtrados:
-    linhas = ""
-    for d in dados_filtrados:
-      cor = cor_status(d["status_rede"])
-      linhas += (
-          "<tr>"
-          f"<td style='padding:5px;'>{html.escape(str(d['codigo_mesa']))}</td>"
-          f"<td style='padding:5px;'>{html.escape(str(d['tipo_dispositivo']))}</td>"
-          f"<td style='padding:5px;'>{html.escape(str(d['marca_dispositivo']))}</td>"
-          f"<td style='padding:5px;'><span style='color:{cor};font-weight:bold;'>● {html.escape(str(d['status_rede']))}</span></td>"
-          "</tr>"
-      )
-    st.markdown(
-        f"""
-        <table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
-            <thead>
-                <tr style="border-bottom:2px solid #444; text-align:left;">
-                    <th style="padding:5px;">Mesa</th>
-                    <th style="padding:5px;">Tipo</th>
-                    <th style="padding:5px;">Marca</th>
-                    <th style="padding:5px;">Condição</th>
-                </tr>
-            </thead>
-            <tbody>{linhas}</tbody>
-        </table>
-        """,
-        unsafe_allow_html=True,
-    )
-  else:
-    st.info("Sem registros para exibir.")
-
-# --- Inspeção detalhada ---
-st.divider()
-st.subheader("Inspeção Completa do Dispositivo")
-if dados:
-  opcoes = [
-      f"{d['codigo_mesa']} — {d['tipo_dispositivo']} (ID {d['id']})" for d in dados
-  ]
-  escolhido = st.selectbox("Selecione um dispositivo para inspecionar:", opcoes)
-  idx = opcoes.index(escolhido)
-  det = dados[idx]
-
-  i1, i2, i3, i4 = st.columns(4)
-  i1.metric("Tipo / Marca", f"{det['tipo_dispositivo']} | {det['marca_dispositivo']}")
-  i2.metric("Responsável / Área", det["responsavel"] or "Não atribuído")
-  i3.metric("IP da Máquina", det["ip_maquina"] or "Sem IP")
-  i4.metric("Condição de Rede", det["status_rede"])
-
-  d1, d2, d3 = st.columns(3)
-  d1.metric("Estado do Monitoramento", det["estado_monitoramento"])
-  d2.metric("Monitores Conectados", det["monitores_conectados"])
-  d3.metric("Conta Office", det["conta_office"])
-else:
-  st.warning("Nenhuma estação cadastrada na tabela estacoes_trabalho.")
+                <rect x="10"
